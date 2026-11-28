@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_INPUTS, absd, annualizedIrr, bsd, pmt, sensitivity, simulate, ssdRate, type Inputs } from './calc';
 import { leaseValueFactor, FREEHOLD } from './rules';
 
-const inputs = (o: Partial<Inputs> = {}): Inputs => ({ ...DEFAULT_INPUTS, ...o });
+const inputs = (o: Partial<Inputs> = {}): Inputs => ({
+  ...DEFAULT_INPUTS, ...o,
+  // Preserve explicit monthly-tax fixtures: they test the manual override path.
+  propertyTaxUseAnnualValue: o.propertyTaxUseAnnualValue ??
+    (o.propertyTaxMonthly === undefined && o.rentedPropertyTaxMonthly === undefined),
+});
 
 describe('BSD', () => {
   it.each([
@@ -225,5 +230,52 @@ describe('涨幅已含地契衰减', () => {
     const short = simulate({ ...base, leaseRemaining: 60 }).atHorizon.propertyValue;
     const long = simulate({ ...base, leaseRemaining: 95 }).atHorizon.propertyValue;
     expect(short).toBeLessThan(long);
+  });
+});
+
+describe('房产税采用 IRAS 年值 AV', () => {
+  it('自住 AV 36,000 默认税额为每月 80，而不是 250', () => {
+    const res = simulate(inputs({
+      propertyTaxAnnualValue: 36_000,
+      propertyTaxUseAnnualValue: true,
+      isNewLaunch: false,
+    }));
+    expect(res.monthly.propertyTax).toBe(80);
+    expect(res.monthly.total).toBeCloseTo(res.monthly.installment + 80 + 350 + 25, 6);
+  });
+
+  it('关闭自动模式后使用手动每月房产税', () => {
+    const res = simulate(inputs({
+      propertyTaxUseAnnualValue: false,
+      propertyTaxMonthly: 123,
+      isNewLaunch: false,
+    }));
+    expect(res.monthly.propertyTax).toBe(123);
+  });
+
+  it('出租期间使用非自住累进税率 (AV 36,000 => 400/月)', () => {
+    const base = inputs({
+      isNewLaunch: false, rentOutYears: 2,
+      propertyTaxAnnualValue: 36_000, propertyTaxUseAnnualValue: true,
+      holdingCostIncrease: 0, investmentReturn: 0,
+      unitRentIncrease: 0, rentIncrease: 0, loanRate: 0,
+      horizonYears: 2,
+    });
+    const automatic = simulate(base);
+    const manual = simulate({
+      ...base, propertyTaxUseAnnualValue: false,
+      rentedPropertyTaxMonthly: 400,
+    });
+    expect(automatic.atHorizon.buyNetWorth).toBeCloseTo(manual.atHorizon.buyNetWorth, 6);
+  });
+
+  it('低自住税相对月税 250 的方案提高买房净值', () => {
+    const base = inputs({
+      isNewLaunch: false, horizonYears: 2, holdingCostIncrease: 0,
+      investmentReturn: 0, propertyTaxAnnualValue: 36_000,
+    });
+    const auto = simulate({ ...base, propertyTaxUseAnnualValue: true });
+    const manual = simulate({ ...base, propertyTaxUseAnnualValue: false, propertyTaxMonthly: 250 });
+    expect(auto.atHorizon.buyNetWorth - manual.atHorizon.buyNetWorth).toBeCloseTo(24 * 170, 2);
   });
 });
