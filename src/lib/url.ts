@@ -12,6 +12,12 @@ export function encodeInputs(inp: Inputs): string {
 export function decodeInputs(search: string): Inputs {
   const params = new URLSearchParams(search);
   const out: Inputs = { ...DEFAULT_INPUTS };
+  // Older share links stored only a manually supplied monthly tax. Preserve
+  // those assumptions instead of silently replacing them with the new AV default.
+  if (!params.has('propertyTaxUseAnnualValue') &&
+      (params.has('propertyTaxMonthly') || params.has('rentedPropertyTaxMonthly'))) {
+    out.propertyTaxUseAnnualValue = false;
+  }
   (Object.keys(DEFAULT_INPUTS) as (keyof Inputs)[]).forEach((k) => {
     const raw = params.get(k);
     if (raw === null) return;
