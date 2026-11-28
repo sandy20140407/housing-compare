@@ -276,6 +276,10 @@ describe('房产税采用 IRAS 年值 AV', () => {
     });
     const auto = simulate({ ...base, propertyTaxUseAnnualValue: true });
     const manual = simulate({ ...base, propertyTaxUseAnnualValue: false, propertyTaxMonthly: 250 });
-    expect(auto.atHorizon.buyNetWorth - manual.atHorizon.buyNetWorth).toBeCloseTo(24 * 170, 2);
+    const autoGap = auto.atHorizon.buyNetWorth - auto.atHorizon.rentNetWorth;
+    const manualGap = manual.atHorizon.buyNetWorth - manual.atHorizon.rentNetWorth;
+    // The simulator equalizes monthly budgets: lowering buyer costs can reduce
+    // the renter's surplus rather than visibly increasing buyer portfolio wealth.
+    expect(autoGap - manualGap).toBeCloseTo(24 * 170, 2);
   });
 });
