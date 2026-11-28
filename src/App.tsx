@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Check, Link2, RotateCcw } from 'lucide-react';
 import { DEFAULT_INPUTS, sensitivity, simulate, type Inputs } from './lib/calc';
+import { monthlyPropertyTax } from './lib/propertyTax';
 import { FREEHOLD, CPF_OA_RATE, STRESS_TEST_RATE, TDSR_LIMIT, type BuyerProfile } from './lib/rules';
 import { decodeInputs, encodeInputs } from './lib/url';
 import { money, pct } from './lib/format';
@@ -103,8 +104,24 @@ export default function App() {
                   hint="涨幅取自同项目 / 同户型的转售成交时打开：成交价已反映地契变短，避免重复扣"
                 />
               )}
-              <div className="grid grid-cols-3 gap-2">
-                <NumberField label="房产税/月" value={inp.propertyTaxMonthly} onChange={set('propertyTaxMonthly')} min={0} max={10_000} step={10} noSlider />
+              <Toggle label="按照 IRAS Annual Value 自动计算房产税" checked={inp.propertyTaxUseAnnualValue} onChange={set('propertyTaxUseAnnualValue')} hint="按自住 / 出租分别使用累进税率；PR 和公民的税率相同。可以关闭以输入税单实际金额。" />
+              {inp.propertyTaxUseAnnualValue ? (
+                <div className="rounded-lg border border-line p-3 space-y-2">
+                  <NumberField label="房屋年值 AV（非房价）" unit="SGD/年" value={inp.propertyTaxAnnualValue} onChange={set('propertyTaxAnnualValue')} min={0} max={200_000} step={1200} noSlider hint="优先使用 IRAS 税单的 AV；不清楚可暂按每月评估租值 × 12 估算。" />
+                  <p className="text-xs text-ink-2">
+                    估算自住房产税 {money(monthlyPropertyTax(inp.propertyTaxAnnualValue, true))}/月
+                    （{money(monthlyPropertyTax(inp.propertyTaxAnnualValue, true) * 12)}/年）；
+                    出租 {money(monthlyPropertyTax(inp.propertyTaxAnnualValue, false))}/月。
+                  </p>
+                  <p className="text-xs text-ink-3">基于 IRAS 2025 年起自住及 2024 年起非自住累进税率；不含一次性退税。实际以 IRAS 的 AV 和税单为准。</p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-2">
+                  <NumberField label="自住房产税/月" value={inp.propertyTaxMonthly} onChange={set('propertyTaxMonthly')} min={0} max={10_000} step={10} noSlider />
+                  <NumberField label="出租房产税/月" value={inp.rentedPropertyTaxMonthly} onChange={set('rentedPropertyTaxMonthly')} min={0} max={10_000} step={10} noSlider />
+                </div>
+              )}
+              <div className="grid grid-cols-2 gap-2">
                 <NumberField label="管理费/月" value={inp.maintenanceMonthly} onChange={set('maintenanceMonthly')} min={0} max={10_000} step={10} noSlider />
                 <NumberField label="保险/月" value={inp.insuranceMonthly} onChange={set('insuranceMonthly')} min={0} max={2_000} step={5} noSlider />
               </div>
@@ -116,7 +133,7 @@ export default function App() {
                 min={0}
                 max={10}
                 step={0.5}
-                hint="房产税按年值（≈ 市场租金）计，管理费随通胀上调；上面三项填首年金额"
+                hint="持有成本整体按填入的增长率逐年上调；AV 自动税额也按相同增幅近似调整，不代表 IRAS 将按同一比例重估。"
               />
             </div>
           </Section>
@@ -191,7 +208,9 @@ export default function App() {
                   <NumberField label="本房市场月租" unit="SGD" value={inp.unitRent} onChange={set('unitRent')} min={500} max={20_000} step={50} />
                   <NumberField label="本房租金年涨幅" unit="%" value={inp.unitRentIncrease} onChange={set('unitRentIncrease')} min={-5} max={15} step={0.5} />
                   <div className="grid grid-cols-2 gap-2">
-                    <NumberField label="出租时房产税/月" value={inp.rentedPropertyTaxMonthly} onChange={set('rentedPropertyTaxMonthly')} min={0} max={10_000} step={10} noSlider />
+                    {inp.propertyTaxUseAnnualValue
+                    ? <p className="text-xs text-ink-2 self-center">出租房产税按 AV 自动计算：{money(monthlyPropertyTax(inp.propertyTaxAnnualValue, false))}/月</p>
+                    : <NumberField label="出租时房产税/月" value={inp.rentedPropertyTaxMonthly} onChange={set('rentedPropertyTaxMonthly')} min={0} max={10_000} step={10} noSlider />}
                     <NumberField label="租金所得税率" unit="%" value={inp.rentalTaxRate} onChange={set('rentalTaxRate')} min={0} max={24} step={0.5} noSlider />
                   </div>
                   <p className="text-xs text-ink-3">所得税按（租金 × 85% − 房贷利息）计；中介费按每 2 年 1 个月租金摊销；未计空置期。</p>
