@@ -10,6 +10,7 @@
  *  - 净资产按「期末全部变现」计算：房产扣中介费、律师费、SSD、未付进度款、
  *    剩余贷款；CPF 退款（本金 + 应计利息）只是从卖房款转回 OA，不改变总净资产。
  */
+import { monthlyPropertyTax } from './propertyTax';
 import {
   ABSD_RATES,
   BSD_TIERS,
@@ -41,6 +42,11 @@ export interface Inputs {
   /** 这是第几套住宅（1/2/3+），决定 ABSD */
   propertyIndex: 1 | 2 | 3;
   buyLegalFee: number;
+  /** IRAS Annual Value (estimated annual market rent, not the purchase price). */
+  propertyTaxAnnualValue: number;
+  /** Use IRAS progressive owner / non-owner tiers; false = manual amounts below. */
+  propertyTaxUseAnnualValue: boolean;
+  /** Manual owner-occupied monthly tax, used only when auto AV calculation is off. */
   propertyTaxMonthly: number;
   maintenanceMonthly: number;
   insuranceMonthly: number;
@@ -94,7 +100,9 @@ export const DEFAULT_INPUTS: Inputs = {
   buyerProfile: 'SC',
   propertyIndex: 1,
   buyLegalFee: 3_000,
-  propertyTaxMonthly: 250,
+  propertyTaxAnnualValue: 36_000,
+  propertyTaxUseAnnualValue: true,
+  propertyTaxMonthly: 80,
   maintenanceMonthly: 350,
   insuranceMonthly: 25,
   holdingCostIncrease: 2,
@@ -115,7 +123,7 @@ export const DEFAULT_INPUTS: Inputs = {
   rentOutYears: 0,
   unitRent: 4_000,
   unitRentIncrease: 3,
-  rentedPropertyTaxMonthly: 450,
+  rentedPropertyTaxMonthly: 400,
   rentalTaxRate: 15,
 };
 
@@ -274,6 +282,13 @@ export function simulate(inp: Inputs): Result {
   const invM = toMonthly(inp.investmentReturn);
   const cpfM = toMonthly(CPF_OA_RATE * 100);
 
+  const ownerTaxMonthly = inp.propertyTaxUseAnnualValue
+    ? monthlyPropertyTax(inp.propertyTaxAnnualValue, true)
+    : inp.propertyTaxMonthly;
+  const rentedTaxMonthly = inp.propertyTaxUseAnnualValue
+    ? monthlyPropertyTax(inp.propertyTaxAnnualValue, false)
+    : inp.rentedPropertyTaxMonthly;
+
   const bsdAmt = bsd(price);
   const absdAmt = absd(price, inp.buyerProfile, inp.propertyIndex);
 
@@ -400,7 +415,7 @@ export function simulate(inp: Inputs): Result {
     const rentedOut = moved && m - topMonth < rentOutMonths;
     if (rentedOut) {
       // 出租：按非自住税率交房产税；自己继续租房住；租金扣中介费摊销和所得税后为净收入
-      const hold = (inp.rentedPropertyTaxMonthly + inp.maintenanceMonthly + inp.insuranceMonthly) * holdGrowth;
+      const hold = (rentedTaxMonthly + inp.maintenanceMonthly + inp.insuranceMonthly) * holdGrowth;
       const agent = (unitRent * AGENT_MONTHS_PER_YEAR) / 12;
       const taxable = Math.max(0, unitRent * (1 - DEEMED_EXPENSE_RATE) - monthInterest);
       const net = unitRent - agent - taxable * (inp.rentalTaxRate / 100);
@@ -408,7 +423,7 @@ export function simulate(inp: Inputs): Result {
       propertyOut += hold - net;
       cumRentalNet += net;
     } else if (moved) {
-      const hold = (inp.propertyTaxMonthly + inp.maintenanceMonthly + inp.insuranceMonthly) * holdGrowth;
+      const hold = (ownerTaxMonthly + inp.maintenanceMonthly + inp.insuranceMonthly) * holdGrowth;
       buyCash += hold;
       propertyOut += hold;
     } else if (inp.rentWhileWaiting) {
@@ -474,12 +489,12 @@ export function simulate(inp: Inputs): Result {
   // 稳态月支出（全额放款后）
   const fullInst = installmentAfterCompletion || pmt(loanAmount, r, tenureMonths);
   const monthlyCpf = inp.useCPF ? Math.min(inp.cpfOAMonthly, fullInst) : 0;
-  const hold = inp.propertyTaxMonthly + inp.maintenanceMonthly + inp.insuranceMonthly;
+  const hold = ownerTaxMonthly + inp.maintenanceMonthly + inp.insuranceMonthly;
   const monthly: MonthlyBreakdown = {
     installment: fullInst,
     fromCpf: monthlyCpf,
     fromCash: fullInst - monthlyCpf,
-    propertyTax: inp.propertyTaxMonthly,
+    propertyTax: ownerTaxMonthly,
     maintenance: inp.maintenanceMonthly,
     insurance: inp.insuranceMonthly,
     total: fullInst + hold,
