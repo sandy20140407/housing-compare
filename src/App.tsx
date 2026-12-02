@@ -6,6 +6,7 @@ import { FREEHOLD, CPF_OA_RATE, STRESS_TEST_RATE, TDSR_LIMIT, type BuyerProfile 
 import { decodeInputs, encodeInputs } from './lib/url';
 import { money, pct } from './lib/format';
 import { NumberField, Row, Section, Segmented, Toggle } from './components/controls';
+import { PureHousingCost } from './components/PureHousingCost';
 import { NetWorthChart } from './components/NetWorthChart';
 import { SensitivityPanel } from './components/SensitivityPanel';
 
@@ -249,6 +250,7 @@ export default function App() {
 
         {/* ------------------------------------------------ 结果 */}
         <div className="min-w-0 space-y-6">
+          <PureHousingCost inputs={inp} />
           <section className="rounded-xl border border-line bg-surface p-5">
             <div className="text-sm text-ink-3">
               第 {horizon} 年末全部变现后的净资产{isTopSale && '（TOP 时卖出）'}
